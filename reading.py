@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 
+from text_cleanup import repair_spaced_initial
+
 
 def _normalized_heading(value: object) -> str:
     normalized = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
@@ -20,6 +22,11 @@ def chapter_paragraphs(chapter: dict) -> list[str]:
     for segment in chapter.get("segments", []):
         parts = re.split(r"\n+", str(segment))
         paragraphs.extend(part.strip() for part in parts if part.strip())
+
+    context = "\n".join(paragraphs)
+    paragraphs = [
+        repair_spaced_initial(paragraph, context=context) for paragraph in paragraphs
+    ]
 
     title = _normalized_heading(chapter.get("title", ""))
     if paragraphs:

@@ -6,6 +6,8 @@ import re
 import edge_tts
 import streamlit as st
 
+from text_cleanup import repair_spaced_initial
+
 
 ABBREVIATIONS = {
     "sr.": "senhor",
@@ -125,6 +127,10 @@ def prepare_text_for_speech(
         if part.strip()
     ]
     paragraphs = [paragraph for paragraph in paragraphs if paragraph]
+    context = "\n\n".join(paragraphs)
+    paragraphs = [
+        repair_spaced_initial(paragraph, context=context) for paragraph in paragraphs
+    ]
 
     if paragraphs and chapter_title:
         normalized_first = re.sub(r"\W+", " ", paragraphs[0]).strip().casefold()

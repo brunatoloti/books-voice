@@ -145,6 +145,8 @@ def _clean_document(content: bytes) -> tuple[str, str]:
     soup = BeautifulSoup(content, "html.parser")
     for element in soup(["script", "style", "nav", "svg"]):
         element.decompose()
+    for element in soup.find_all("br"):
+        element.replace_with("\n")
     for element in soup.find_all("a"):
         epub_type = str(element.attrs.get("epub:type", "")).casefold()
         role = str(element.attrs.get("role", "")).casefold()
@@ -171,12 +173,16 @@ def _clean_document(content: bytes) -> tuple[str, str]:
     # Prefer a visible heading. Many EPUBs repeat the book name in every HTML
     # <title>, while the real chapter label appears in <h1> or <h2>.
     heading = soup.find(["h1", "h2", "h3"]) or soup.find("title")
-    title = heading.get_text(" ", strip=True) if heading else ""
+    title = (
+        re.sub(r"\s+", " ", heading.get_text("", strip=False)).strip()
+        if heading
+        else ""
+    )
     body = soup.body or soup
     blocks: list[str] = []
 
     for element in body.find_all(["h1", "h2", "h3", "h4", "p", "li", "blockquote"]):
-        text = re.sub(r"\s+", " ", element.get_text(" ", strip=True)).strip()
+        text = re.sub(r"\s+", " ", element.get_text("", strip=False)).strip()
         if element.name in {"h1", "h2", "h3", "h4"} and text:
             if text[-1] not in ".!?…:;":
                 text += "."
@@ -184,7 +190,7 @@ def _clean_document(content: bytes) -> tuple[str, str]:
             blocks.append(text)
 
     if not blocks:
-        fallback = re.sub(r"\s+", " ", body.get_text(" ", strip=True)).strip()
+        fallback = re.sub(r"\s+", " ", body.get_text("", strip=False)).strip()
         blocks = [fallback] if fallback else []
     return title, "\n\n".join(blocks)
 
