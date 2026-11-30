@@ -16,7 +16,7 @@ from progress_store import (
     save_book_progress,
 )
 from reading import chapter_paragraphs
-from speech import generate_audio
+from speech import generate_audio, parse_pronunciations
 
 
 PROGRESS_WORKSHEET = os.getenv("EPUB_PROGRESS_WORKSHEET", "audiobooks_progress")
@@ -29,6 +29,7 @@ VOICES = {
 
 RATES = {
     "0,85×": -15,
+    "0,95×": -5,
     "1×": 0,
     "1,15×": 15,
     "1,3×": 30,
@@ -48,6 +49,7 @@ def reset_book_session() -> None:
         "segment_index",
         "voice",
         "rate",
+        "pronunciations",
         "completed",
     ):
         st.session_state.pop(key, None)
@@ -60,6 +62,10 @@ def mark_upload_unsaved() -> None:
 def initialize_position(book: dict, saved: dict | None, owner_id: str) -> None:
     identity = f"{owner_id}:{book['book_id']}"
     if st.session_state.get("active_book") == identity:
+        st.session_state.setdefault(
+            "pronunciations",
+            str(saved.get("pronunciations", "") or "") if saved else "",
+        )
         return
 
     st.session_state.active_book = identity
@@ -71,6 +77,9 @@ def initialize_position(book: dict, saved: dict | None, owner_id: str) -> None:
         else "pt-BR-AntonioNeural"
     )
     st.session_state.rate = int(saved.get("rate", 0)) if saved else 0
+    st.session_state.pronunciations = (
+        str(saved.get("pronunciations", "") or "") if saved else ""
+    )
     st.session_state.completed = bool(saved.get("completed", False)) if saved else False
 
     chapter_index = min(st.session_state.chapter_index, len(book["chapters"]) - 1)
@@ -134,6 +143,7 @@ def persist(
         voice=st.session_state.voice,
         rate=st.session_state.rate,
         completed=completed,
+        pronunciations=st.session_state.pronunciations,
     )
     st.session_state.completed = completed
 
@@ -207,6 +217,8 @@ def render_listening_mode(
                 segment,
                 voice=st.session_state.voice,
                 rate=st.session_state.rate,
+                pronunciations=st.session_state.pronunciations,
+                chapter_title=chapter["title"],
             )
         except Exception as exc:
             st.error(f"Não foi possível gerar o áudio: {exc}")
@@ -396,6 +408,27 @@ def render_player(conn: GSheetsConnection, owner_id: str, book: dict) -> None:
             )
             st.session_state.rate = RATES[selected_rate_label]
 
+            with st.expander("Pronúncias personalizadas"):
+                st.caption("Uma regra por linha, no formato: Nietzsche = Nítche")
+                st.text_area(
+                    "Glossário deste audiolivro",
+                    key="pronunciations",
+                    placeholder="ChatGPT = Chat Gê Pê Tê",
+                    label_visibility="collapsed",
+                )
+                if st.button(
+                    "Salvar pronúncias",
+                    key=f"save_pronunciations_{book['book_id']}",
+                    use_container_width=True,
+                ):
+                    try:
+                        parse_pronunciations(st.session_state.pronunciations)
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        persist(conn, book, owner_id)
+                        st.success("Pronúncias salvas.")
+
     chapter = book["chapters"][st.session_state.chapter_index]
     st.session_state.segment_index = min(
         st.session_state.segment_index, len(chapter["segments"]) - 1
@@ -575,6 +608,7 @@ def render_add_book(conn: GSheetsConnection, owner_id: str) -> None:
                         voice="pt-BR-AntonioNeural",
                         rate=0,
                         completed=False,
+                        pronunciations="",
                     )
                 else:
                     chapter_index, segment_index = reconcile_saved_position(book, saved)
@@ -594,6 +628,7 @@ def render_add_book(conn: GSheetsConnection, owner_id: str) -> None:
                         voice=str(saved.get("voice", "pt-BR-AntonioNeural")),
                         rate=int(saved.get("rate", 0)),
                         completed=bool(saved.get("completed", False)),
+                        pronunciations=str(saved.get("pronunciations", "") or ""),
                     )
         except Exception as exc:
             st.error(f"Não foi possível salvar o audiolivro: {exc}")

@@ -11,7 +11,9 @@ Aplicação em Streamlit que transforma arquivos EPUB em áudio por seção e re
 - validação de cobertura antes do salvamento, impedindo o cadastro caso alguma parte textual fique de fora;
 - divisão automática de seções longas em trechos menores;
 - vozes brasileiras masculina e feminina;
-- cinco velocidades de voz;
+- seis velocidades de voz, incluindo 0,95× para narração;
+- normalização de títulos, abreviações, algarismos romanos e notas de rodapé;
+- glossário de pronúncias personalizado por audiolivro;
 - áudio gerado sob demanda com cache do Streamlit;
 - progresso registrado por livro, seção e trecho;
 - identificação do livro pelo conteúdo do arquivo, mesmo que ele seja renomeado;
@@ -129,6 +131,7 @@ O nome padrão é `audiobooks_progress`. As colunas são:
 | `progress_percent` | percentual aproximado |
 | `voice` | voz selecionada |
 | `rate` | velocidade configurada |
+| `pronunciations` | glossário opcional de pronúncias |
 | `completed` | conclusão do livro |
 | `started_at` | primeiro registro do livro em UTC |
 | `updated_at` | data e hora da atualização em UTC |
@@ -157,6 +160,10 @@ Essa aba não deve ser editada manualmente, pois remover ou alterar um bloco pod
 impedir a reconstrução do conteúdo.
 
 ## Personalização
+
+Durante a reprodução, o painel **Pronúncias personalizadas** aceita uma regra
+por linha no formato `texto = pronúncia`, por exemplo
+`Nietzsche = Nítche`. O glossário é salvo separadamente para cada audiolivro.
 
 As variáveis abaixo são opcionais:
 

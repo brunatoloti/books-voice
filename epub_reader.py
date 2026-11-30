@@ -145,6 +145,28 @@ def _clean_document(content: bytes) -> tuple[str, str]:
     soup = BeautifulSoup(content, "html.parser")
     for element in soup(["script", "style", "nav", "svg"]):
         element.decompose()
+    for element in soup.find_all("a"):
+        epub_type = str(element.attrs.get("epub:type", "")).casefold()
+        role = str(element.attrs.get("role", "")).casefold()
+        if "noteref" in epub_type or "doc-noteref" in role:
+            element.decompose()
+
+    # Remove only superscripts that look like linked note references.
+    # Mathematical notation and ordinal markers must remain part of the text.
+    for element in soup.find_all("sup"):
+        marker = element.get_text(" ", strip=True)
+        attributes = " ".join(
+            str(value)
+            for key, value in element.attrs.items()
+            if key in {"class", "id"}
+        ).casefold()
+        if (
+            element.find("a")
+            or not marker
+            or "note" in attributes
+            or re.fullmatch(r"[*\u2020\u2021]+", marker)
+        ):
+            element.decompose()
 
     # Prefer a visible heading. Many EPUBs repeat the book name in every HTML
     # <title>, while the real chapter label appears in <h1> or <h2>.
@@ -155,6 +177,9 @@ def _clean_document(content: bytes) -> tuple[str, str]:
 
     for element in body.find_all(["h1", "h2", "h3", "h4", "p", "li", "blockquote"]):
         text = re.sub(r"\s+", " ", element.get_text(" ", strip=True)).strip()
+        if element.name in {"h1", "h2", "h3", "h4"} and text:
+            if text[-1] not in ".!?…:;":
+                text += "."
         if text and (not blocks or text != blocks[-1]):
             blocks.append(text)
 
@@ -428,31 +453,62 @@ def _chapters_from_spine(documents: list[dict]) -> list[dict]:
     return chapters
 
 
+def _split_long_sentence(sentence: str, max_chars: int) -> list[str]:
+    """Split oversized prose at the best available natural boundary."""
+    pieces: list[str] = []
+    remaining = sentence.strip()
+    while len(remaining) > max_chars:
+        window = remaining[: max_chars + 1]
+        minimum = max(1, max_chars // 2)
+        cut = 0
+        for pattern in (
+            r"(?<=[;:])\s+",
+            r"(?<=,)\s+",
+            r"\s+[—–-]\s+",
+            r"\s+",
+        ):
+            candidates = [match.end() for match in re.finditer(pattern, window)]
+            candidates = [
+                position
+                for position in candidates
+                if minimum <= position <= max_chars
+            ]
+            if candidates:
+                cut = candidates[-1]
+                break
+        if not cut:
+            cut = max_chars
+        pieces.append(remaining[:cut].strip())
+        remaining = remaining[cut:].strip()
+    if remaining:
+        pieces.append(remaining)
+    return pieces
+
+
 def split_text(text: str, max_chars: int = SEGMENT_MAX_CHARS) -> list[str]:
+    if max_chars <= 0:
+        raise ValueError("O limite do trecho deve ser maior que zero.")
+
     paragraphs = [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
     segments: list[str] = []
     current = ""
 
     for paragraph in paragraphs:
         sentences = re.split(r"(?<=[.!?…:;])\s+", paragraph)
+        paragraph_pieces: list[str] = []
         for sentence in sentences:
             sentence = sentence.strip()
-            if not sentence:
-                continue
-            pieces = (
-                [sentence[index : index + max_chars] for index in range(0, len(sentence), max_chars)]
-                if len(sentence) > max_chars
-                else [sentence]
-            )
-            for piece in pieces:
-                candidate = f"{current} {piece}".strip()
-                if current and len(candidate) > max_chars:
-                    segments.append(current.strip())
-                    current = piece
-                else:
-                    current = candidate
-        if current:
-            current += "\n"
+            if sentence:
+                paragraph_pieces.extend(_split_long_sentence(sentence, max_chars))
+
+        for index, piece in enumerate(paragraph_pieces):
+            separator = "\n\n" if current and index == 0 else (" " if current else "")
+            candidate = f"{current}{separator}{piece}"
+            if current and len(candidate) > max_chars:
+                segments.append(current.strip())
+                current = piece
+            else:
+                current = candidate
 
     if current.strip():
         segments.append(current.strip())

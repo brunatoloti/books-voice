@@ -17,6 +17,7 @@ COLUMNS = [
     "progress_percent",
     "voice",
     "rate",
+    "pronunciations",
     "completed",
     "started_at",
     "updated_at",
@@ -65,6 +66,10 @@ def load_book_progress(
     row["segment_index"] = int(float(row.get("segment_index", 0) or 0))
     row["progress_percent"] = float(row.get("progress_percent", 0) or 0)
     row["rate"] = int(float(row.get("rate", 0) or 0))
+    pronunciations = row.get("pronunciations", "")
+    row["pronunciations"] = (
+        "" if pronunciations is None or pd.isna(pronunciations) else str(pronunciations)
+    )
     row["completed"] = str(row.get("completed", "false")).strip().lower() in {
         "true",
         "1",
@@ -111,6 +116,7 @@ def save_book_progress(
     voice: str,
     rate: int,
     completed: bool,
+    pronunciations: str = "",
 ) -> None:
     frame = read_progress(conn, worksheet)
     now = datetime.now(timezone.utc).isoformat()
@@ -141,6 +147,7 @@ def save_book_progress(
                 "progress_percent": round(float(progress_percent), 2),
                 "voice": voice,
                 "rate": int(rate),
+                "pronunciations": str(pronunciations or ""),
                 "completed": bool(completed),
                 "started_at": started_at,
                 "updated_at": now,

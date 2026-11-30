@@ -3,6 +3,11 @@ from __future__ import annotations
 import re
 
 
+def _normalized_heading(value: object) -> str:
+    normalized = re.sub(r"\s+", " ", str(value or "")).strip().casefold()
+    return normalized.rstrip(".!?…:;").strip()
+
+
 def chapter_paragraphs(chapter: dict) -> list[str]:
     """Return readable paragraphs from both current and legacy saved books.
 
@@ -16,9 +21,9 @@ def chapter_paragraphs(chapter: dict) -> list[str]:
         parts = re.split(r"\n+", str(segment))
         paragraphs.extend(part.strip() for part in parts if part.strip())
 
-    title = re.sub(r"\s+", " ", str(chapter.get("title", ""))).strip().casefold()
+    title = _normalized_heading(chapter.get("title", ""))
     if paragraphs:
-        first = re.sub(r"\s+", " ", paragraphs[0]).strip().casefold()
+        first = _normalized_heading(paragraphs[0])
         if title and first == title:
             paragraphs.pop(0)
     return paragraphs
