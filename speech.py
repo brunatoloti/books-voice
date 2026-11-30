@@ -29,6 +29,10 @@ FOOTNOTE_PATTERN = re.compile(
     flags=re.IGNORECASE,
 )
 TERMINAL_PUNCTUATION = ".!?…:;"
+SPACED_LETTERS_PATTERN = re.compile(
+    r"(?<!\w)(?:[^\W\d_]\s+){3,}[^\W\d_](?!\w)",
+    flags=re.UNICODE,
+)
 
 
 def parse_pronunciations(value: str) -> tuple[tuple[str, str], ...]:
@@ -81,8 +85,23 @@ def _replace_pronunciation(text: str, written: str, spoken: str) -> str:
     )
 
 
+def _collapse_spaced_letters(text: str) -> str:
+    return SPACED_LETTERS_PATTERN.sub(
+        lambda match: re.sub(r"\s+", "", match.group(0)),
+        text,
+    )
+
+
+def _sentence_case_heading(value: str) -> str:
+    letters = [character for character in value if character.isalpha()]
+    if len(letters) >= 4 and all(character.isupper() for character in letters):
+        return value.capitalize()
+    return value
+
+
 def _normalize_paragraph(paragraph: str) -> str:
     paragraph = re.sub(r"[\t \f\v]+", " ", paragraph).strip()
+    paragraph = _collapse_spaced_letters(paragraph)
     paragraph = FOOTNOTE_PATTERN.sub("", paragraph)
     for abbreviation, expanded in ABBREVIATIONS.items():
         paragraph = re.sub(
@@ -112,11 +131,10 @@ def prepare_text_for_speech(
         normalized_title = re.sub(
             r"\W+", " ", _normalize_paragraph(chapter_title)
         ).strip().casefold()
-        if (
-            normalized_first == normalized_title
-            and paragraphs[0][-1] not in TERMINAL_PUNCTUATION
-        ):
-            paragraphs[0] += "."
+        if normalized_first == normalized_title:
+            paragraphs[0] = _sentence_case_heading(paragraphs[0])
+            if paragraphs[0][-1] not in TERMINAL_PUNCTUATION:
+                paragraphs[0] += "."
 
     normalized = "\n\n".join(paragraphs)
     for written, spoken in parse_pronunciations(pronunciations):
